@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <ctype.h>
 #include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
@@ -6,6 +7,8 @@
 
 #include "builtins.h"
 #include "parseAndExecute.h" // To get the lastCommandExitCode
+
+static void toUpperCase(char* str);
 
 struct builtins commands[] = {
   {"cd", cmdCd, true},
@@ -34,7 +37,9 @@ void cmdEcho(char** command) {
       printf("%d\n", lastCommandExitCode);
       return;
     }
-
+    
+    // since env variable are case sensitive
+    toUpperCase(command[1]+1); // skip the $
     char* env = getenv(command[1]+1);
     printf("%s", (env) ? env : " ");
   } else {
@@ -136,3 +141,9 @@ void cmdWhich(char** command) {
   exit(EXIT_FAILURE);
 }
 
+
+static void toUpperCase(char* str) {
+  for (int i = 0; str[i] != '\0'; i++) {
+    str[i] = toupper(str[i]);
+  }
+}
