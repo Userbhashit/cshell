@@ -88,7 +88,7 @@ void cmdPwd(char**) {
   }
 }
 
-int searchDir(char* dirPath, char* programName) {
+static int searchDir(char* dirPath, char* programName) {
   DIR* dirPtr = opendir(dirPath);
   if (!dirPtr) 
     return 0;
