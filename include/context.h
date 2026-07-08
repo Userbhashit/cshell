@@ -11,5 +11,6 @@ struct context {
 extern struct context commandContext;
 
 void setCommandContext(char**, char*, bool);
+void resetCommandContext(void);
 
 #endif

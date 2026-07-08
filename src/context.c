@@ -18,3 +18,7 @@ void setCommandContext(char** command, char* outputFilePath, bool append) {
     commandContext.append = false;
   }
 }
+
+void resetCommandContext(void) {
+  commandContext = (struct context){NULL, NULL, false, false};
+}
