@@ -5,7 +5,7 @@
 
 struct context commandContext = {NULL, NULL, false, false};
 
-void setCommandOutput(char** command, char* outputFilePath, bool append) {
+void setCommandContext(char** command, char* outputFilePath, bool append) {
   commandContext.command = command;
   
   if (outputFilePath) {

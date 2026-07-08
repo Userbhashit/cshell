@@ -10,6 +10,6 @@ struct context {
 
 extern struct context commandContext;
 
-void setCommandOutput(char**, char*, bool);
+void setCommandContext(char**, char*, bool);
 
 #endif
