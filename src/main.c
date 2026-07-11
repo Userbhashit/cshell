@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "context.h"
 #include "parseAndExecute.h"
 
 int main(void) {
@@ -19,7 +20,7 @@ int main(void) {
     command = parseQuery(queryBuffer);
     execute(command);
 
-    freCmd(command);  
+    resetCommandContext();
   }
 
   free(queryBuffer);
