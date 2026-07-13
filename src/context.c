@@ -3,28 +3,30 @@
 
 #include "context.h"
 
+// helper function
 static void freeCmd(char** command);
 
-struct context commandContext = {NULL, NULL, false, false};
+static context mutableContext = {NULL, NULL, false, false};
+const context* const commandContext = &mutableContext;
 
 void setCommandContext(char** command, char* outputFilePath, bool append) {
-  commandContext.command = command;
-  
+  mutableContext.command = (const char* const*)command;
+
   if (outputFilePath) {
-    commandContext.redirectStdout = true;
-    commandContext.outputFile = outputFilePath;
-    commandContext.append = append;
+    mutableContext.redirectStdout = true;
+    mutableContext.outputFile = outputFilePath;
+    mutableContext.append = append;
   } else {
-    commandContext.redirectStdout = false;
-    commandContext.outputFile = NULL;
-    commandContext.append = false;
+    mutableContext.redirectStdout = false;
+    mutableContext.outputFile = NULL;
+    mutableContext.append = false;
   }
 }
 
 void resetCommandContext(void) {
-  freeCmd(commandContext.command);
-  free(commandContext.outputFile);
-  commandContext = (struct context){NULL, NULL, false, false};
+  freeCmd((void*)mutableContext.command);
+  free((void*) mutableContext.outputFile);
+  mutableContext = (context){NULL, NULL, false, false};
 }
 
 static void freeCmd(char** command) {

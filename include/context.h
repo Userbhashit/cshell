@@ -1,14 +1,14 @@
 #ifndef CONTEXT
 #define CONTEXT
 
-struct context {
-  char** command;
-  char* outputFile;
+typedef struct {
+  const char* const* command;
+  const char* outputFile;
   bool redirectStdout;
   bool append;
-};
+} context;
 
-extern struct context commandContext;
+extern const context* const commandContext;
 
 void setCommandContext(char**, char*, bool);
 void resetCommandContext(void);
