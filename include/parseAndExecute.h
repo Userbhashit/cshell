@@ -6,8 +6,7 @@
 
 extern int lastCommandExitCode;
 
-void freCmd(char** command);
-void execute(char** command);
-char** parseQuery(char* query);
+void execute(void);
+void parseQuery(char* query);
 
 #endif

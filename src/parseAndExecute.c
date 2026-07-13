@@ -4,11 +4,12 @@
 #include <string.h>
 #include <sys/wait.h> 
 
+#include "context.h"
 #include "builtins.h"
 #include "parseAndExecute.h"
 
 // Helper function
-static void executeInChild(char** command, void(builtinsCmdFp)(char**));
+static void executeInChild(void(builtinsCmdFp)(void));
 
 int lastCommandExitCode;
 
@@ -39,7 +40,7 @@ static char* expandHomePath(char* token) {
   return newToken;
 }
 
-char** parseQuery(char* query) {
+void parseQuery(char* query) {
   size_t pos = 0, bufSize = TOKEN_BUF_SIZE;
   char** tokens =  malloc(bufSize * sizeof(char*));
   if (!tokens) {
@@ -47,8 +48,23 @@ char** parseQuery(char* query) {
     exit(EXIT_FAILURE);
   }
   char* token = strtok(query, DELIMITERS);
+  char* filePath = NULL;
+  bool append = false;
 
   while (token) {
+    if ((!strcmp(">>", token)) || (!strcmp(">", token))) {
+      filePath = strtok(NULL, DELIMITERS);
+      if (!filePath) {
+        fprintf(stderr, "cshell: parse error after \">>\" or \">\" expected file path.\n");
+        free(token);
+        return;
+      } 
+
+      filePath = strdup(filePath);
+      append = strcmp(">", token);
+      break;
+    }
+
     tokens[pos++] = expandHomePath(token);
 
     if (pos >= bufSize) {
@@ -65,19 +81,19 @@ char** parseQuery(char* query) {
   }
 
   tokens[pos] = NULL;
-  return tokens;
+  setCommandContext(tokens, filePath, append); 
 }
 
-void execute(char** command) {
-  if (!command || !command[0]) {
+void execute(void) {
+  if (!commandContext->command || !commandContext->command[0]) {
     return;
   }
   bool runInParent;
-  void (*builtinCmdFp)(char**) = getBuiltinCMDFunction(command[0], &runInParent);
-  (builtinCmdFp && runInParent) ? builtinCmdFp(command) : executeInChild(command, builtinCmdFp);
+  void (*builtinCmdFp)(void) = getBuiltinCMDFunction(commandContext->command[0], &runInParent);
+  (builtinCmdFp && runInParent) ? builtinCmdFp() : executeInChild(builtinCmdFp);
 }
 
-static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
+static void executeInChild(void(builtinsCmdFp)(void)) {
   pid_t pid = fork();
   int status;
 
@@ -89,9 +105,9 @@ static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
   // child process
   if (pid == 0) {
     if (builtinsCmdFp) {
-      builtinsCmdFp(command);
+      builtinsCmdFp();
       exit(EXIT_SUCCESS);
-    } else if (execvp(command[0], command) == -1) {
+    } else if (execvp(commandContext->command[0], (char**)commandContext->command) == -1) {
       perror("cshell");
       exit(EXIT_FAILURE);
     } 
@@ -101,11 +117,4 @@ static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
 
     lastCommandExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
   }
-}
-
-void freCmd(char** command) {
-  for (int i = 0; command[i]; i++) {
-    free(command[i]);
-  }
-  free(command);
 }
