@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <dirent.h>
 
+#include "context.h"
 #include "builtins.h"
 #include "parseAndExecute.h" // To get the lastCommandExitCode
 
@@ -20,7 +21,7 @@ struct builtins commands[] = {
 };
 int builtinsCmdsLen = sizeof(commands)/sizeof(commands[0]);
 
-void (*getBuiltinCMDFunction(char* commandName, bool* runInParent)) (char**){
+void (*getBuiltinCMDFunction(const char* commandName, bool* runInParent)) (void){
   for (int i = 0; i < builtinsCmdsLen; i++) {
     if (strcmp(commands[i].name, commandName) == 0) {
       if (runInParent) *runInParent = commands[i].runInParent;
@@ -31,20 +32,21 @@ void (*getBuiltinCMDFunction(char* commandName, bool* runInParent)) (char**){
   return NULL;
 }
 
-void cmdEcho(char** command) {
-  if (command[1] && (command[1][0] == '$')) {
-    if (command[1][1] == '?') {
+void cmdEcho(void) {
+  if (commandContext->command[1] && (commandContext->command[1][0] == '$')) {
+    if (commandContext->command[1][1] == '?') {
       printf("%d\n", lastCommandExitCode);
       return;
     }
     
     // since env variable are case sensitive
-    toUpperCase(command[1]+1); // skip the $
-    char* env = getenv(command[1]+1);
+    char* envName = strdup(commandContext->command[1] + 1); // skip the $
+    toUpperCase(envName); 
+    char* env = getenv(envName);
     printf("%s", (env) ? env : " ");
   } else {
-    for (int i = 1; command[i]; i++) {
-      printf("%s ", command[i]);
+    for (int i = 1; commandContext->command[i]; i++) {
+      printf("%s ", commandContext->command[i]);
     }
   }
 
@@ -52,20 +54,20 @@ void cmdEcho(char** command) {
   lastCommandExitCode = 0;
 }
 
-void cmdTrue(char**) {
+void cmdTrue(void) {
   exit(EXIT_SUCCESS);
 }
 
-void cmdFalse(char** command) {
-  exit ((command[1]) ? atoi(command[1]) : 1);
+void cmdFalse(void) {
+  exit ((commandContext->command[1]) ? atoi(commandContext->command[1]) : 1);
 }
 
-void cmdCd(char** command) {
+void cmdCd(void) {
   int ExitCode = EXIT_SUCCESS;
-  if (!command[1]) {
+  if (!commandContext->command[1]) {
     fprintf(stderr, "chsell: Usage cd <path-to-directory>\n");
     ExitCode = EXIT_FAILURE;
-  } else if (chdir(command[1]) < 0) {
+  } else if (chdir(commandContext->command[1]) < 0) {
     perror("cshell");
     ExitCode = EXIT_FAILURE;
   } 
@@ -73,7 +75,7 @@ void cmdCd(char** command) {
   lastCommandExitCode = ExitCode;
 }
 
-void cmdPwd(char**) {
+void cmdPwd(void) {
   int bufSize = 1024;
   char* currentDir = malloc(bufSize);
   getcwd(currentDir, bufSize);
@@ -88,7 +90,7 @@ void cmdPwd(char**) {
   }
 }
 
-int searchDir(char* dirPath, char* programName) {
+int searchDir(const char* dirPath, const char* programName) {
   DIR* dirPtr = opendir(dirPath);
   if (!dirPtr) 
     return 0;
@@ -109,12 +111,12 @@ int searchDir(char* dirPath, char* programName) {
   return found;
 }
 
-void cmdWhich(char** command) {
-  if (!command || !command[1])
+void cmdWhich(void) {
+  if (!commandContext->command || !commandContext->command[1])
     exit(EXIT_FAILURE);
 
-  if (getBuiltinCMDFunction(command[1], NULL)) {
-    printf("%s is a shell builtin command.\n", command[1]);
+  if (getBuiltinCMDFunction(commandContext->command[1], NULL)) {
+    printf("%s is a shell builtin command.\n", commandContext->command[1]);
     exit(EXIT_SUCCESS);
   }
 
@@ -130,7 +132,7 @@ void cmdWhich(char** command) {
   char* dirPath = strtok(pathEnv, sep); 
 
   while (dirPath) {
-    if (searchDir(dirPath, command[1])) {
+    if (searchDir(dirPath, commandContext->command[1])) {
       exit(EXIT_SUCCESS);
     } else {
       dirPath = strtok(NULL, sep);

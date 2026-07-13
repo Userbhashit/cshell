@@ -2,19 +2,19 @@
 #define BUILTIN
 
 // returns the function pointer to appropriate command and where to run the process
-void (*getBuiltinCMDFunction(char* commandName, bool* runInParent)) (char**);
+void (*getBuiltinCMDFunction(const char* commandName, bool* runInParent)) (void);
 
 // builtin commands declaration
-void cmdWhich(char** command);
-void cmdFalse(char** command);
-void cmdEcho(char** command);
-void cmdTrue(char**);
-void cmdPwd(char**);
-void cmdCd(char**);
+void cmdWhich(void);
+void cmdFalse(void);
+void cmdEcho(void);
+void cmdTrue(void);
+void cmdPwd(void);
+void cmdCd(void);
 
 struct builtins {
   char* name;
-  void (*fp)(char**); 
+  void (*fp)(void); 
   bool runInParent;
 };
 
