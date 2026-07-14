@@ -12,5 +12,6 @@ extern const context* const commandContext;
 
 void setCommandContext(char**, char*, bool);
 void resetCommandContext(void);
+int setStdout(void);
 
 #endif
