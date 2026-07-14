@@ -56,7 +56,7 @@ void parseQuery(char* query) {
       filePath = strtok(NULL, DELIMITERS);
       if (!filePath) {
         fprintf(stderr, "cshell: parse error after \">>\" or \">\" expected file path.\n");
-        free(token);
+        resetCommandContext();
         return;
       } 
 
@@ -104,6 +104,9 @@ static void executeInChild(void(builtinsCmdFp)(void)) {
 
   // child process
   if (pid == 0) {
+    if (!setStdout()) {
+      fprintf(stderr, "Unable to redirect stdout.\n\n");
+    } 
     if (builtinsCmdFp) {
       builtinsCmdFp();
       exit(EXIT_SUCCESS);
