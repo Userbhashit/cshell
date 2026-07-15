@@ -85,9 +85,10 @@ void parseQuery(char* query) {
 }
 
 void execute(void) {
-  if (!commandContext->command || !commandContext->command[0]) {
+  if (!commandContext->command || !commandContext->command[0] || !setStdout()) {
     return;
   }
+  
   bool runInParent;
   void (*builtinCmdFp)(void) = getBuiltinCMDFunction(commandContext->command[0], &runInParent);
   (builtinCmdFp && runInParent) ? builtinCmdFp() : executeInChild(builtinCmdFp);
@@ -104,9 +105,7 @@ static void executeInChild(void(builtinsCmdFp)(void)) {
 
   // child process
   if (pid == 0) {
-    if (!setStdout()) {
-      fprintf(stderr, "Unable to redirect stdout.\n\n");
-    } 
+    
     if (builtinsCmdFp) {
       builtinsCmdFp();
       exit(EXIT_SUCCESS);

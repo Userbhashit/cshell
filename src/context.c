@@ -6,13 +6,24 @@
 
 #include "context.h"
 
+struct IoFd {
+  int in;   // stdin
+  int out; // stdout
+  int err;// stderr
+};
+
+static struct IoFd stdIoFd;
+
 // helper function
 static void freeCmd(char** command);
+static int setStdIoFd(void);
+static void resetStdIoFd(void);
 
 static context mutableContext = {NULL, NULL, false, false};
 const context* const commandContext = &mutableContext;
 
 void setCommandContext(char** command, char* outputFilePath, bool append) {
+  if (!setStdIoFd()) return;
   mutableContext.command = (const char* const*)command;
 
   if (outputFilePath) {
@@ -27,6 +38,7 @@ void setCommandContext(char** command, char* outputFilePath, bool append) {
 }
 
 void resetCommandContext(void) {
+  resetStdIoFd();
   freeCmd((void*)mutableContext.command);
   free((void*) mutableContext.outputFile);
   mutableContext = (context){NULL, NULL, false, false};
@@ -55,6 +67,30 @@ int setStdout(void) {
   }
 
   return 1;
+}
+
+static int setStdIoFd(void) {
+  stdIoFd.in = dup(STDIN_FILENO);
+  stdIoFd.out = dup(STDOUT_FILENO);
+  stdIoFd.err = dup(STDERR_FILENO);
+
+  if ((stdIoFd.in < 0) || (stdIoFd.out < 0) || (stdIoFd.err < 0)) {
+    perror("cshell");
+    return 0;
+  }
+  
+  return 1;
+}
+
+static void resetStdIoFd(void) {
+  // Since values will be -1 only if there was a error in setStdIoFd 
+  // we dont need to change anything or raise anyerror 
+  if (stdIoFd.in >= 0 && stdIoFd.out >= 0 && stdIoFd.err >= 0) {
+    if (dup2(stdIoFd.in, STDIN_FILENO) < 0 || dup2(stdIoFd.out, STDOUT_FILENO) < 0 || dup2(stdIoFd.err, STDERR_FILENO) < 0) {
+      perror("Unable to reset standard input/output.\nPlease restart the shell.\nerror: ");
+      exit(EXIT_FAILURE);
+    }  
+  }
 }
 
 static void freeCmd(char** command) {
