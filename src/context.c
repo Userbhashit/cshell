@@ -19,29 +19,32 @@ static void freeCmd(char** command);
 static int setStdIoFd(void);
 static void resetStdIoFd(void);
 
-static context mutableContext = {NULL, NULL, false, false};
+static context mutableContext = {NULL, NULL, NULL, false, false};
 const context* const commandContext = &mutableContext;
 
-void setCommandContext(char** command, char* outputFilePath, bool append) {
+void setCommandContext(char** command, redirectInfo* info) {
   if (!setStdIoFd()) return;
   mutableContext.command = (const char* const*)command;
 
-  if (outputFilePath) {
+  if (info->outputFile) {
     mutableContext.redirectStdout = true;
-    mutableContext.outputFile = outputFilePath;
-    mutableContext.append = append;
+    mutableContext.outputFile = info->outputFile;
+    mutableContext.append = info->outputAppend;
   } else {
     mutableContext.redirectStdout = false;
     mutableContext.outputFile = NULL;
     mutableContext.append = false;
   }
+
+  mutableContext.inputFile = (info->inputFile) ? info->inputFile : NULL;
 }
 
 void resetCommandContext(void) {
   resetStdIoFd();
   freeCmd((void*)mutableContext.command);
   free((void*) mutableContext.outputFile);
-  mutableContext = (context){NULL, NULL, false, false};
+  free((void*) mutableContext.inputFile);
+  mutableContext = (context){NULL, NULL, NULL, false, false};
 }
 
 int setStdout(void) {
@@ -65,6 +68,26 @@ int setStdout(void) {
       return 0;
     }
   }
+
+  return 1;
+}
+
+int setInputFd(void) {
+  if (commandContext->inputFile) {
+    int fd = open(commandContext->inputFile, O_RDONLY);
+    if (fd < 0) {
+      perror("open");
+      return 0;
+    }
+
+    int redirect = dup2(fd, STDIN_FILENO);
+    close(fd);
+
+    if (redirect < 0) {
+      perror("redirect");
+      return 0;
+    }
+  } 
 
   return 1;
 }
