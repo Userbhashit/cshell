@@ -94,7 +94,7 @@ void parseQuery(char* query) {
 }
 
 void execute(void) {
-  if (!commandContext->command || !commandContext->command[0] || !setStdout() || !setInputFd()) {
+  if (!commandContext->command || !commandContext->command[0] || !setIo()) {
     return;
   }
   

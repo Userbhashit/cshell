@@ -16,6 +16,8 @@ static struct IoFd stdIoFd;
 
 // helper function
 static void freeCmd(char** command);
+static int setInput(void);
+static int setOutput(void);
 static int setStdIoFd(void);
 static void resetStdIoFd(void);
 
@@ -45,6 +47,10 @@ void resetCommandContext(void) {
   free((void*) mutableContext.outputFile);
   free((void*) mutableContext.inputFile);
   mutableContext = (context){NULL, NULL, NULL, false, false};
+}
+
+int setIo(void) {
+  return setInput() && setOutput(); 
 }
 
 static int setOutput(void) {
