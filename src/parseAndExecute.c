@@ -4,11 +4,12 @@
 #include <string.h>
 #include <sys/wait.h> 
 
+#include "context.h"
 #include "builtins.h"
 #include "parseAndExecute.h"
 
 // Helper function
-static void executeInChild(char** command, void(builtinsCmdFp)(char**));
+static void executeInChild(void(builtinsCmdFp)(void));
 
 int lastCommandExitCode;
 
@@ -39,7 +40,7 @@ static char* expandHomePath(char* token) {
   return newToken;
 }
 
-char** parseQuery(char* query) {
+void parseQuery(char* query) {
   size_t pos = 0, bufSize = TOKEN_BUF_SIZE;
   char** tokens =  malloc(bufSize * sizeof(char*));
   if (!tokens) {
@@ -47,37 +48,62 @@ char** parseQuery(char* query) {
     exit(EXIT_FAILURE);
   }
   char* token = strtok(query, DELIMITERS);
+  
+  redirectInfo redirect = {NULL, NULL, false};
 
   while (token) {
-    tokens[pos++] = expandHomePath(token);
+    if ((!strcmp(">>", token)) || (!strcmp(">", token))) {
+      char* outputFilePath = strtok(NULL, DELIMITERS);
+      if (!outputFilePath) {
+        fprintf(stderr, "cshell: parse error after \">>\" or \">\" expected file path.\n");
+        resetCommandContext();
+        return;
+      }
 
-    if (pos >= bufSize) {
-      bufSize += TOKEN_BUF_SIZE;
-      tokens = realloc(tokens, bufSize * sizeof (char*));
+      redirect.outputFile = expandHomePath(outputFilePath);
+      redirect.outputAppend = strcmp(">", token);
+    } else if (!strcmp("<", token)) {
+      char* inputFile = strtok(NULL, DELIMITERS);
+      if (!inputFile) {
+        fprintf(stderr, "cshell: parse error after \"<\" expected file path.\n");
+        resetCommandContext();
+        return;
+      }
 
-      if (!tokens) {
-        fprintf(stderr, "Unable to allocate memory.\n");
-        exit(EXIT_FAILURE);
-      } 
+      redirect.inputFile = expandHomePath(inputFile);
+    } else {
+
+      tokens[pos++] = expandHomePath(token);
+
+      if (pos >= bufSize) {
+        bufSize += TOKEN_BUF_SIZE;
+        tokens = realloc(tokens, bufSize * sizeof (char*));
+
+        if (!tokens) {
+          fprintf(stderr, "Unable to allocate memory.\n");
+          exit(EXIT_FAILURE);
+        } 
+      }
     }
 
     token = strtok(NULL, DELIMITERS);
   }
 
   tokens[pos] = NULL;
-  return tokens;
+  setCommandContext(tokens, &redirect); 
 }
 
-void execute(char** command) {
-  if (!command || !command[0]) {
+void execute(void) {
+  if (!commandContext->command || !commandContext->command[0] || !setIo()) {
     return;
   }
+  
   bool runInParent;
-  void (*builtinCmdFp)(char**) = getBuiltinCMDFunction(command[0], &runInParent);
-  (builtinCmdFp && runInParent) ? builtinCmdFp(command) : executeInChild(command, builtinCmdFp);
+  void (*builtinCmdFp)(void) = getBuiltinCMDFunction(commandContext->command[0], &runInParent);
+  (builtinCmdFp && runInParent) ? builtinCmdFp() : executeInChild(builtinCmdFp);
 }
 
-static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
+static void executeInChild(void(builtinsCmdFp)(void)) {
   pid_t pid = fork();
   int status;
 
@@ -88,10 +114,11 @@ static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
 
   // child process
   if (pid == 0) {
+    
     if (builtinsCmdFp) {
-      builtinsCmdFp(command);
+      builtinsCmdFp();
       exit(EXIT_SUCCESS);
-    } else if (execvp(command[0], command) == -1) {
+    } else if (execvp(commandContext->command[0], (char**)commandContext->command) == -1) {
       perror("cshell");
       exit(EXIT_FAILURE);
     } 
@@ -101,11 +128,4 @@ static void executeInChild(char** command, void(builtinsCmdFp)(char**)) {
 
     lastCommandExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
   }
-}
-
-void freCmd(char** command) {
-  for (int i = 0; command[i]; i++) {
-    free(command[i]);
-  }
-  free(command);
 }
