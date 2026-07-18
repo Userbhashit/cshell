@@ -47,7 +47,7 @@ void resetCommandContext(void) {
   mutableContext = (context){NULL, NULL, NULL, false, false};
 }
 
-int setStdout(void) {
+static int setOutput(void) {
   if (commandContext->redirectStdout) {
     // Create the file if not exist and append or truncate as needed and give read and write permission
     int flag = (O_WRONLY | ((commandContext->append) ? O_APPEND : O_TRUNC) | O_CREAT); 
@@ -72,7 +72,7 @@ int setStdout(void) {
   return 1;
 }
 
-int setInputFd(void) {
+static int setInput(void) {
   if (commandContext->inputFile) {
     int fd = open(commandContext->inputFile, O_RDONLY);
     if (fd < 0) {

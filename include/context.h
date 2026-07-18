@@ -19,7 +19,6 @@ extern const context* const commandContext;
 
 void setCommandContext(char**, redirectInfo*);
 void resetCommandContext(void);
-int setInputFd(void);
-int setStdout(void);
+int setStdIo(void);
 
 #endif
