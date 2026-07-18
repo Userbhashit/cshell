@@ -48,44 +48,53 @@ void parseQuery(char* query) {
     exit(EXIT_FAILURE);
   }
   char* token = strtok(query, DELIMITERS);
-  char* filePath = NULL;
-  bool append = false;
+  
+  redirectInfo redirect = {NULL, NULL, false};
 
   while (token) {
     if ((!strcmp(">>", token)) || (!strcmp(">", token))) {
-      filePath = strtok(NULL, DELIMITERS);
-      if (!filePath) {
+      char* outputFilePath = strtok(NULL, DELIMITERS);
+      if (!outputFilePath) {
         fprintf(stderr, "cshell: parse error after \">>\" or \">\" expected file path.\n");
         resetCommandContext();
         return;
-      } 
+      }
 
-      filePath = strdup(filePath);
-      append = strcmp(">", token);
-      break;
-    }
+      redirect.outputFile = expandHomePath(outputFilePath);
+      redirect.outputAppend = strcmp(">", token);
+    } else if (!strcmp("<", token)) {
+      char* inputFile = strtok(NULL, DELIMITERS);
+      if (!inputFile) {
+        fprintf(stderr, "cshell: parse error after \"<\" expected file path.\n");
+        resetCommandContext();
+        return;
+      }
 
-    tokens[pos++] = expandHomePath(token);
+      redirect.inputFile = expandHomePath(inputFile);
+    } else {
 
-    if (pos >= bufSize) {
-      bufSize += TOKEN_BUF_SIZE;
-      tokens = realloc(tokens, bufSize * sizeof (char*));
+      tokens[pos++] = expandHomePath(token);
 
-      if (!tokens) {
-        fprintf(stderr, "Unable to allocate memory.\n");
-        exit(EXIT_FAILURE);
-      } 
+      if (pos >= bufSize) {
+        bufSize += TOKEN_BUF_SIZE;
+        tokens = realloc(tokens, bufSize * sizeof (char*));
+
+        if (!tokens) {
+          fprintf(stderr, "Unable to allocate memory.\n");
+          exit(EXIT_FAILURE);
+        } 
+      }
     }
 
     token = strtok(NULL, DELIMITERS);
   }
 
   tokens[pos] = NULL;
-  setCommandContext(tokens, filePath, append); 
+  setCommandContext(tokens, &redirect); 
 }
 
 void execute(void) {
-  if (!commandContext->command || !commandContext->command[0] || !setStdout()) {
+  if (!commandContext->command || !commandContext->command[0] || !setStdout() || !setInputFd()) {
     return;
   }
   
