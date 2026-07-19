@@ -40,7 +40,7 @@ static char* expandHomePath(char* token) {
   return newToken;
 }
 
-void parseQuery(char* query) {
+void parseIntoCommandContet(char* query) {
   size_t pos = 0, bufSize = TOKEN_BUF_SIZE;
   char** tokens =  malloc(bufSize * sizeof(char*));
   if (!tokens) {

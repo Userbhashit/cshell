@@ -16,7 +16,7 @@ int main(void) {
 
     queryBuffer[bufferSize - 1] = '\0';
     
-    parseQuery(queryBuffer);
+    parseIntoCommandContet(queryBuffer);
     execute();
 
     resetCommandContext();

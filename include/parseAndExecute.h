@@ -7,6 +7,6 @@
 extern int lastCommandExitCode;
 
 void execute(void);
-void parseQuery(char* query);
+void parseIntoCommandContet(char* query);
 
 #endif
