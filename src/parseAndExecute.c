@@ -24,16 +24,16 @@ static char* expandHomePath(char* token) {
     newToken = malloc(len);
 
     if (!newToken) {
-      fprintf(stderr, "Unable to allocate memory.\n");
-      exit(EXIT_FAILURE);
+      perror("cshell");
+      return NULL;
     }
     
     snprintf(newToken, len, "%s%s", homePath, token+1);
   } else {
     newToken = strdup(token);
     if (!newToken) {
-      fprintf(stderr, "Unable to allocate memory.\n");
-      exit(EXIT_FAILURE);
+      perror("cshell");
+      return NULL;
     }
   }
 
@@ -61,6 +61,10 @@ void parseQuery(char* query) {
       }
 
       redirect.outputFile = expandHomePath(outputFilePath);
+      if (!redirect.outputFile) {
+        resetCommandContext();
+        return;
+      }
       redirect.outputAppend = strcmp(">", token);
     } else if (!strcmp("<", token)) {
       char* inputFile = strtok(NULL, DELIMITERS);
@@ -71,9 +75,18 @@ void parseQuery(char* query) {
       }
 
       redirect.inputFile = expandHomePath(inputFile);
+      if (!redirect.inputFile) {
+        resetCommandContext();
+        return;
+      }
     } else {
+      char* expandedToken = expandHomePath(token);
+      if (!expandedToken) {
+        resetCommandContext();
+        return;
+      }
 
-      tokens[pos++] = expandHomePath(token);
+      tokens[pos++] = expandedToken;
 
       if (pos >= bufSize) {
         bufSize += TOKEN_BUF_SIZE;
