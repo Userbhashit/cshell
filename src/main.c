@@ -27,15 +27,19 @@ char* takeQuery(char* queryBuffer) {
   }
 
   while ((c = getchar())) {
-    if (c == '\n')
-      break;
-    else if (c == 4) {
-      if (index == 0)
-        return NULL;
-      
+    switch (c) {
+    case '\n': 
+      // break out of the loop
+      goto loop_end;
+    case 4: 
+      // if query is empty exit the shell else ignore it
+      if (!index) return NULL;
+        
       continue;
-    }
-    else {
+    case 9:
+      printf("Whill show suggestion");
+      break;
+    default:
       queryBuffer[index++] = c;
 
       if (index >= bufferSize) {
@@ -48,12 +52,13 @@ char* takeQuery(char* queryBuffer) {
           free(queryBuffer);
           exit(EXIT_FAILURE);
         } 
-          
+
         queryBuffer = newBuff;
       }
     }
   } 
 
+loop_end:
   queryBuffer[index] = '\0';
 
   tcsetattr(STDIN_FILENO, TCSANOW, &old_t);
