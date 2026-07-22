@@ -18,7 +18,7 @@ static char* expandHomePath(char* token) {
   if (token && (token[0] == '~')) {
     char* homePath = getenv("HOME");
     if (!homePath) 
-      homePath = " ";
+      homePath = "";
 
     int len = strlen(homePath) + strlen(token); // we will skip '~' so we will have extra one for '\0'
     newToken = malloc(len);
@@ -56,13 +56,13 @@ void parseIntoCommandContet(char* query) {
       char* outputFilePath = strtok(NULL, DELIMITERS);
       if (!outputFilePath) {
         fprintf(stderr, "cshell: parse error after \">>\" or \">\" expected file path.\n");
-        resetCommandContext();
+        goto error_cleanup;
         return;
       }
 
       redirect.outputFile = expandHomePath(outputFilePath);
       if (!redirect.outputFile) {
-        resetCommandContext();
+        goto error_cleanup;
         return;
       }
       redirect.outputAppend = strcmp(">", token);
@@ -70,19 +70,19 @@ void parseIntoCommandContet(char* query) {
       char* inputFile = strtok(NULL, DELIMITERS);
       if (!inputFile) {
         fprintf(stderr, "cshell: parse error after \"<\" expected file path.\n");
-        resetCommandContext();
+        goto error_cleanup;
         return;
       }
 
       redirect.inputFile = expandHomePath(inputFile);
       if (!redirect.inputFile) {
-        resetCommandContext();
+        goto error_cleanup;
         return;
       }
     } else {
       char* expandedToken = expandHomePath(token);
       if (!expandedToken) {
-        resetCommandContext();
+        goto error_cleanup;
         return;
       }
 
@@ -104,6 +104,13 @@ void parseIntoCommandContet(char* query) {
 
   tokens[pos] = NULL;
   setCommandContext(tokens, &redirect); 
+  return;
+
+error_cleanup:
+    for (size_t i = 0; i < pos; i++) free(tokens[i]);
+    free(tokens);
+    if (redirect.outputFile) free((void*)redirect.outputFile);
+    if (redirect.inputFile)  free((void*)redirect.inputFile);
 }
 
 void execute(void) {
