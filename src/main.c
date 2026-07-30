@@ -6,7 +6,9 @@
 #include <termios.h>
 
 #include "context.h"
+#include "exeternalCmd.h"
 #include "parseAndExecute.h"
+
 
 #define bufSize 1024
 #define MAXSUGGESTIONLEN 100 // max suggestions we will show
@@ -19,7 +21,8 @@ static int compare_strings(const void *a, const void *b) {
     return strcmp(str1, str2);
 }
 
-char* getTabSuggestions(char* incompleteQuery) {
+// get suggestions from 
+char* getTabSuggestionsDirect(char* incompleteQuery) {
   char* slashPtr = strrchr(incompleteQuery, '/');
   char* basename = (slashPtr) ? (slashPtr + 1) : incompleteQuery;
 
@@ -87,11 +90,44 @@ char* getTabSuggestions(char* incompleteQuery) {
   qsort(suggestions, index, sizeof(char*), compare_strings);
 
   printf("\n");
-  for (int i = 0; i < index; i++) 
-    printf("%s  ", suggestions[i]);
-
+  for (int i = 0; i < index; i++) {
+    printf("%s\t", suggestions[i]);
+  }
   printf("\n");
   return NULL;
+}
+
+char* getEnvSuggestions(char* incompleteQuery) {
+  int count = 0, queryLen = strlen(incompleteQuery);
+  char* suggestions[MAXSUGGESTIONLEN];
+  
+  for (int index = 0; exeternalCmds[index]; index++) {
+    if (count >= MAXSUGGESTIONLEN)
+      break;
+    if (strncmp(incompleteQuery, exeternalCmds[index], queryLen) == 0)
+      suggestions[count++] = exeternalCmds[index];
+  }
+
+  if (count == 1) {
+    char* returnVal = strdup(suggestions[0]);
+    if (!returnVal)
+      return NULL;
+
+    return returnVal;
+  }
+
+  qsort(suggestions, count, sizeof(char*), compare_strings);
+  printf("\n");
+  for (int i = 0; i < count; i++) {
+    printf("%s\t", suggestions[i]);
+  }  
+  printf("\n");
+  return NULL;
+}
+
+char* getTabSuggestions(char* incompleteQuery, int envPath) {
+  return (envPath && strncmp(incompleteQuery, "./", 2) && strncmp(incompleteQuery, "../", 3)) ?
+    getEnvSuggestions(incompleteQuery) : getTabSuggestionsDirect(incompleteQuery);
 }
 
 char* takeQuery(char* queryBuffer) {
@@ -101,7 +137,7 @@ char* takeQuery(char* queryBuffer) {
   new_t.c_lflag &= ~(ICANON); 
   tcsetattr(STDIN_FILENO, TCSANOW, &new_t);
 
-  int c; 
+  int c, envPath = 1; 
   unsigned index = 0, bufferSize = bufSize, currentWord = 0;
   if (!queryBuffer) {
     queryBuffer = malloc(bufferSize);
@@ -125,7 +161,7 @@ char* takeQuery(char* queryBuffer) {
     case 9:
       queryBuffer[index] = '\0';
       char* incompleteQuery = strdup(queryBuffer + currentWord);
-      char* suggestion = getTabSuggestions(incompleteQuery);
+      char* suggestion = getTabSuggestions(incompleteQuery, envPath);
       if (suggestion) {
         snprintf(queryBuffer + currentWord, bufferSize - currentWord, "%s", suggestion);
         index = strlen(queryBuffer); 
@@ -138,8 +174,10 @@ char* takeQuery(char* queryBuffer) {
     default:
       queryBuffer[index++] = c;
 
-      if (c == ' ') 
+      if (c == ' ') {
         currentWord = index;
+        envPath = 0;
+      }
 
       if (index >= bufferSize) {
         bufferSize += bufSize;
@@ -165,6 +203,7 @@ loop_end:
 }
 
 void shellLoop(void) {
+  buildExeternalCmds();
   char* queryBuffer = NULL;
   while (1) {
     printf("chsell> ");
@@ -181,6 +220,7 @@ void shellLoop(void) {
 
   printf("\n");
   free(queryBuffer);
+  freeExeternalCmds();
 }
 
 int main(void) {
