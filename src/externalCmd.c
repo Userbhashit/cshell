@@ -9,7 +9,6 @@
 
 char** exeternalCmds = NULL;
 
-int compare_strings(const void *a, const void *b);
 static char** getDirs(char*);
 
 void buildExeternalCmds(void) {
