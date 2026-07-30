@@ -35,20 +35,20 @@ void buildExeternalCmds(void) {
       if (strcmp(fileData->d_name, ".") && strcmp(fileData->d_name, ".."))  {
         char* cmdName = strdup(fileData->d_name);
         if (!cmdName)
-          continue; // if we are unable to allocte new string for a commnad we skip it
-        else
-          exeternalCmds[exeternalCmdIndex++] = cmdName;
-      }
+          continue;
 
-      if (exeternalCmdIndex == exeternalCmdCapacity) {
-        exeternalCmdCapacity += CMDARRAYSIZE; 
-        char** newCmds = realloc(exeternalCmds, exeternalCmdCapacity * sizeof(char*));
+        if (exeternalCmdIndex + 1 >= exeternalCmdCapacity) {
+          exeternalCmdCapacity += CMDARRAYSIZE; 
+          char** newCmds = realloc(exeternalCmds, exeternalCmdCapacity * sizeof(char*));
 
-        if (!newCmds) {
-          closedir(dirPtr);
-          goto end;
+          if (!newCmds) {
+            free(cmdName);
+            closedir(dirPtr);
+            goto end;
+          }
+          exeternalCmds = newCmds;
         }
-        exeternalCmds = newCmds;
+        exeternalCmds[exeternalCmdIndex++] = cmdName;
       }
 
     }
@@ -92,18 +92,18 @@ static char** getDirs(char* envPath) {
   char* newDirName = strtok(envPath, sep);
   
   while (newDirName) {
-    dirs[dirCount++] = newDirName;
-
-    if (dirCount == dirCapacity) {
-      dirCapacity *= 2;
-      char** newDir = realloc(dirs, dirCapacity * sizeof(char*));
+    if (dirCount + 1 >= dirCapacity) {
+      int newCapacity = dirCapacity * 2;
+      char** newDir = realloc(dirs, newCapacity * sizeof(char*));
 
       if (!newDir)
         break;
 
+      dirCapacity = newCapacity;
       dirs = newDir;
     }
 
+    dirs[dirCount++] = newDirName;
     newDirName = strtok(NULL, sep);
   }
 
