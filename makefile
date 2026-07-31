@@ -1,5 +1,11 @@
+UNAME_S := $(shell uname -s)
+
+ifeq ($(UNAME_S),Darwin)
+    EXTRA_CFLAGS = -D_DARWIN_C_SOURCE
+endif
+
 CC = gcc
-CFLAGS = -Wall -Wextra -Werror -pedantic -std=c23 -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -Iinclude
+CFLAGS = -Wall -Wextra -Werror -pedantic -std=c23 -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -Iinclude -D_DEFAULT_SOURCE $(EXTRA_CFLAGS)
 
 SRC_DIR = src
 INC_DIR = include
