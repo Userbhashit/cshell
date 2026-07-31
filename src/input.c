@@ -4,10 +4,12 @@
 #include <string.h>
 #include <dirent.h>
 #include <termios.h>
+#include <sys/types.h>
 
 #include "context.h"
 #include "exeternalCmd.h"
 #include "parseAndExecute.h"
+#include "builtins.h"
 #include "input.h"
 
 
@@ -39,6 +41,7 @@ char* getTabSuggestionsDirect(char* incompleteQuery) {
 
   char namePool[NAMEPOOLBUFSIZE];
   char* suggestions[MAXSUGGESTIONLEN];
+  bool isDir[MAXSUGGESTIONLEN];
   int index = 0, poolOffset = 0;
   int baselen = (*basename) ? strlen(basename) : 0; 
 
@@ -55,7 +58,9 @@ char* getTabSuggestionsDirect(char* incompleteQuery) {
         continue;
 
       memcpy(namePool + poolOffset, fileData->d_name, len);
-      suggestions[index++] = namePool + poolOffset;
+      suggestions[index] = namePool + poolOffset;
+      isDir[index] = (fileData->d_type == DT_DIR);
+      index++;
       poolOffset += len; 
     }
   }
@@ -66,26 +71,41 @@ char* getTabSuggestionsDirect(char* incompleteQuery) {
 
   if (index == 1) {
     size_t dirPrefixLen = slashPtr ? (slashPtr - incompleteQuery + 1) : 0;
-    size_t fullLen = dirPrefixLen + strlen(suggestions[0]) + 1;
+    size_t extra = isDir[0] ? 1 : 0;
+    size_t fullLen = dirPrefixLen + strlen(suggestions[0]) + 1 + extra;
 
     char *returnVal = malloc(fullLen);
     if (!returnVal) return NULL;
 
     if (slashPtr) {
-      snprintf(returnVal, fullLen, "%.*s%s", (int)dirPrefixLen, incompleteQuery, suggestions[0]);
+      snprintf(returnVal, fullLen, "%.*s%s%c", (int)dirPrefixLen, incompleteQuery, suggestions[0], isDir[0] ? '/' : 0);
     } else {
-      strcpy(returnVal, suggestions[0]);
+      snprintf(returnVal, fullLen, "%s%c", suggestions[0], isDir[0] ? '/' : 0);
     }
 
     return returnVal;
   }
 
   // Multiple matches display names
-  qsort(suggestions, index, sizeof(char*), compare_strings);
+  for (int sortedCount = 0; sortedCount < index - 1; sortedCount++) {
+    for (int j = 0; j < index - 1 - sortedCount; j++) {
+      if (strcmp(suggestions[j], suggestions[j + 1]) > 0) {
+        char *tmpName = suggestions[j];
+        suggestions[j] = suggestions[j + 1];
+        suggestions[j + 1] = tmpName;
+        bool tmpDir = isDir[j];
+        isDir[j] = isDir[j + 1];
+        isDir[j + 1] = tmpDir;
+      }
+    }
+  }
 
   printf("\n");
   for (int i = 0; i < index; i++) {
-    printf("%s\t", suggestions[i]);
+    if (isDir[i])
+      printf("%s/\t", suggestions[i]);
+    else
+      printf("%s\t", suggestions[i]);
   }
   printf("\n");
   return NULL;
@@ -100,6 +120,11 @@ char* getEnvSuggestions(char* incompleteQuery) {
       break;
     if (strncmp(incompleteQuery, exeternalCmds[index], queryLen) == 0)
       suggestions[count++] = exeternalCmds[index];
+  }
+
+  for (int i = 0; i < builtinsCmds && count < MAXSUGGESTIONLEN; i++) {
+    if (strncmp(incompleteQuery, commands[i].name, queryLen) == 0)
+      suggestions[count++] = commands[i].name;
   }
 
   if (count == 1) {
@@ -120,8 +145,21 @@ char* getEnvSuggestions(char* incompleteQuery) {
 }
 
 char* getTabSuggestions(char* incompleteQuery, int envPath) {
-  return (envPath && strncmp(incompleteQuery, "./", 2) && strncmp(incompleteQuery, "../", 3)) ?
+  return (envPath && strncmp(incompleteQuery, "/", 1) && strncmp(incompleteQuery, "./", 2) && strncmp(incompleteQuery, "../", 3)) ?
     getEnvSuggestions(incompleteQuery) : getTabSuggestionsDirect(incompleteQuery);
+}
+
+static void recalcWord(const char* buf, unsigned length, unsigned cursor, unsigned* currentWord, unsigned* envPath) {
+  unsigned w = cursor;
+  while (w < length && buf[w] == ' ') w++;
+  while (w > 0 && buf[w - 1] != ' ') w--;
+  *currentWord = w;
+  *envPath = (w == 0);
+}
+
+static void redrawLine(const char* buf, unsigned cursor) {
+  printf("\rcshell> %s\033[K", buf);
+  printf("\033[%dG", 9 + cursor);
 }
 
 char* takeQuery(char* queryBuffer) {
@@ -131,8 +169,8 @@ char* takeQuery(char* queryBuffer) {
   new_t.c_lflag &= ~(ICANON); 
   tcsetattr(STDIN_FILENO, TCSANOW, &new_t);
 
-  int c, envPath = 1; 
-  unsigned index = 0, bufferSize = bufSize, currentWord = 0;
+  int c;
+  unsigned cursor = 0, length = 0, bufferSize = bufSize, currentWord = 0, envPath = 1;
   if (!queryBuffer) {
     queryBuffer = malloc(bufferSize);
 
@@ -145,37 +183,48 @@ char* takeQuery(char* queryBuffer) {
   while ((c = getchar())) {
     switch (c) {
     case '\n': 
-      // break out of the loop
       goto loop_end;
     case 4: 
-      // if query is empty exit the shell else ignore it
-      if (!index) return NULL;
-
+      if (!length) return NULL;
       continue;
     case 9:
-      queryBuffer[index] = '\0';
+      queryBuffer[length] = '\0';
+      
       char* incompleteQuery = strdup(queryBuffer + currentWord);
       char* suggestion = getTabSuggestions(incompleteQuery, envPath);
       if (suggestion) {
         snprintf(queryBuffer + currentWord, bufferSize - currentWord, "%s", suggestion);
-        index = strlen(queryBuffer); 
+        cursor = strlen(queryBuffer);
+        length = cursor;
       }
-
-      printf("\rcshell> %s", queryBuffer);
       free(suggestion);
       free(incompleteQuery);
+
+      redrawLine(queryBuffer, cursor);
+      break;
+    case 27:
+      getchar();
+      switch (getchar()) {
+        case 'C': if (cursor < length) cursor++; break;
+        case 'D': if (cursor > 0) cursor--; break;
+      }
+      recalcWord(queryBuffer, length, cursor, &currentWord, &envPath);
+      redrawLine(queryBuffer, cursor);
+      break;
+    case 8:
+    case 127:
+      if (cursor > 0) {
+        memmove(queryBuffer + cursor - 1, queryBuffer + cursor, length - cursor);
+        cursor--;
+        length--;
+        queryBuffer[length] = '\0';
+        recalcWord(queryBuffer, length, cursor, &currentWord, &envPath);
+      }
+      redrawLine(queryBuffer, cursor);
       break;
     default:
-      queryBuffer[index++] = c;
-
-      if (c == ' ') {
-        currentWord = index;
-        envPath = 0;
-      }
-
-      if (index >= bufferSize) {
+      if (length + 1 >= bufferSize) {
         bufferSize += bufSize;
-
         void* newBuff = realloc(queryBuffer, bufferSize);
 
         if (!newBuff) {
@@ -186,11 +235,20 @@ char* takeQuery(char* queryBuffer) {
 
         queryBuffer = newBuff;
       }
+
+      memmove(queryBuffer + cursor + 1, queryBuffer + cursor, length - cursor);
+      queryBuffer[cursor] = c;
+      cursor++;
+      length++;
+      queryBuffer[length] = '\0';
+      recalcWord(queryBuffer, length, cursor, &currentWord, &envPath);
+      redrawLine(queryBuffer, cursor);
+      break;
     }
   } 
 
 loop_end:
-  queryBuffer[index] = '\0';
+  queryBuffer[length] = '\0';
 
   tcsetattr(STDIN_FILENO, TCSANOW, &old_t);
   return queryBuffer;

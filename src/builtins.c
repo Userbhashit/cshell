@@ -19,10 +19,10 @@ struct builtins commands[] = {
   {"which", cmdWhich, false},
   {"false", cmdFalse, false},
 };
-int builtinsCmdsLen = sizeof(commands)/sizeof(commands[0]);
+int builtinsCmds = sizeof(commands)/sizeof(commands[0]);
 
 void (*getBuiltinCMDFunction(const char* commandName, bool* runInParent)) (void){
-  for (int i = 0; i < builtinsCmdsLen; i++) {
+  for (int i = 0; i < builtinsCmds; i++) {
     if (strcmp(commands[i].name, commandName) == 0) {
       if (runInParent) *runInParent = commands[i].runInParent;
       return commands[i].fp;
