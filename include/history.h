@@ -1,0 +1,14 @@
+#ifndef HISTORY
+#define HISTORY
+
+#include <stdio.h>
+
+#define HISTORY_LIMIT 100
+
+// ring buffer
+typedef struct {
+  char* queryLog[HISTORY_LIMIT];
+  size_t count;
+} historyNode;
+
+#endif
