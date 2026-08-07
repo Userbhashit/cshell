@@ -38,3 +38,15 @@ static char* buldHistoryFilePath(void) {
 
   return fileName;
 }
+
+void InitHistory(void) {
+  historyFilePath = buldHistoryFilePath();
+}
+
+static void freeHistory(void) {
+  for (size_t i = 0; i < history.count; i++) {
+    free(history.queryLog[i]);
+    history.queryLog[i] = NULL;
+  }
+   history.count = 0;
+}
