@@ -7,6 +7,7 @@
 #include <sys/types.h>
 
 #include "context.h"
+#include "history.h"
 #include "exeternalCmd.h"
 #include "parseAndExecute.h"
 #include "builtins.h"
@@ -249,12 +250,18 @@ char* takeQuery(char* queryBuffer) {
 
 loop_end:
   queryBuffer[length] = '\0';
+  
+  char* buffCopy = strdup(queryBuffer);
+  
+  if (buffCopy)
+    historyAdd(buffCopy);
 
   tcsetattr(STDIN_FILENO, TCSANOW, &old_t);
   return queryBuffer;
 }
 
 void shellLoop(void) {
+  InitHistory();
   buildExeternalCmds();
   char* queryBuffer = NULL;
   while (1) {
@@ -271,6 +278,7 @@ void shellLoop(void) {
   }
 
   printf("\n");
+  flushHistory();
   free(queryBuffer);
   freeExeternalCmds();
 }

@@ -11,4 +11,8 @@ typedef struct {
   size_t count;
 } historyNode;
 
+void InitHistory(void);
+void flushHistory(void);
+void historyAdd(char* query);
+
 #endif

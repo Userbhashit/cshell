@@ -50,3 +50,27 @@ static void freeHistory(void) {
   }
    history.count = 0;
 }
+
+void flushHistory(void) {
+  int historyFileFd = open(historyFilePath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+
+  if (historyFileFd < 0) {
+    perror("Unable to open history file: ");
+    return;
+  }
+
+  for (size_t i = 0; i < history.count; i++) {
+    dprintf(historyFileFd, "%s;\n", history.queryLog[i]);
+  }
+
+  freeHistory();
+  close(historyFileFd);
+}
+
+void historyAdd(char* query) {
+  history.queryLog[history.count++] = query;
+
+  if (history.count == HISTORY_LIMIT) {
+    flushHistory();
+  }
+}
