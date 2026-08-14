@@ -89,7 +89,14 @@ const char* getNextQuery(void) {
     return NULL;
   }
 
-  return history.queryLog[(offset--)];
+  int nextIdx = ((int)history.count - (offset--) + 2);
+
+  if (nextIdx >= (int)history.count) {
+    offset = 1;
+    return NULL;
+  }
+
+  return history.queryLog[nextIdx];
 }
 
 void resetHistoryOffset(void) {
