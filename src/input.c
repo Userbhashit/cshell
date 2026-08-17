@@ -265,7 +265,7 @@ void shellLoop(void) {
   buildExeternalCmds();
   char* queryBuffer = NULL;
   while (1) {
-    printf("chsell> ");
+    printf("CShell> ");
 
     queryBuffer = takeQuery(queryBuffer);
     if (!queryBuffer)
