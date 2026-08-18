@@ -13,6 +13,7 @@
 #include "builtins.h"
 #include "input.h"
 
+char* PROMPT = "CShell> "; // Basic prompt
 
 #define bufSize 1024
 #define MAXSUGGESTIONLEN 100 // max suggestions we will show
@@ -159,7 +160,7 @@ static void recalcWord(const char* buf, unsigned length, unsigned cursor, unsign
 }
 
 static void redrawLine(const char* buf, unsigned cursor) {
-  printf("\rcshell> %s\033[K", buf);
+  printf("\r%s%s\033[K", PROMPT, buf);
   printf("\033[%dG", 9 + cursor);
 }
 
@@ -265,7 +266,7 @@ void shellLoop(void) {
   buildExeternalCmds();
   char* queryBuffer = NULL;
   while (1) {
-    printf("CShell> ");
+    printf("%s", PROMPT);
 
     queryBuffer = takeQuery(queryBuffer);
     if (!queryBuffer)
