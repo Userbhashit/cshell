@@ -167,10 +167,11 @@ char* takeQuery(char* queryBuffer) {
   struct termios old_t, new_t;
   tcgetattr(STDIN_FILENO, &old_t);
   new_t = old_t;
-  new_t.c_lflag &= ~(ICANON); 
+  new_t.c_lflag &= ~(ICANON | ECHO); 
   tcsetattr(STDIN_FILENO, TCSANOW, &new_t);
 
   int c;
+  char* tempQuery = NULL;
   unsigned cursor = 0, length = 0, bufferSize = bufSize, currentWord = 0, envPath = 1;
   if (!queryBuffer) {
     queryBuffer = malloc(bufferSize);
@@ -184,6 +185,8 @@ char* takeQuery(char* queryBuffer) {
   while ((c = getchar())) {
     switch (c) {
     case '\n': 
+      putchar('\n');
+      fflush(stdout);
       goto loop_end;
     case 4: 
       if (!length) return NULL;
@@ -206,11 +209,60 @@ char* takeQuery(char* queryBuffer) {
     case 27:
       getchar();
       switch (getchar()) {
+        case 'A': {
+          const char* prevQuery = getPrevQuery();
+          if (prevQuery) {
+            if (!tempQuery) {
+              tempQuery = strndup(queryBuffer, length);
+              if (!tempQuery) break;
+            }
+            size_t newBuffLen = strlen(prevQuery) + 1;
+            if (newBuffLen > bufferSize) {
+              char* newBuff = realloc(queryBuffer, newBuffLen);
+              if (!newBuff) break;
+              queryBuffer = newBuff;
+              bufferSize = newBuffLen;
+            }
+            snprintf(queryBuffer, newBuffLen, "%s", prevQuery);
+            length = newBuffLen - 1;
+            cursor = length;
+          }
+          break;
+        }
+        case 'B': {
+          const char* nextQuery = getNextQuery();
+          if (nextQuery) {
+            size_t newBuffLen = strlen(nextQuery) + 1;
+            if (newBuffLen > bufferSize) {
+              char* newBuff = realloc(queryBuffer, newBuffLen);
+              if (!newBuff) break;
+              queryBuffer = newBuff;
+              bufferSize = newBuffLen;
+            }
+
+            snprintf(queryBuffer, newBuffLen, "%s", nextQuery);
+            length = newBuffLen - 1;
+            cursor = length;
+          } else if (tempQuery) {
+            size_t newLen = strlen(tempQuery) + 1;
+            if (newLen > bufferSize) {
+              char* newBuff = realloc(queryBuffer, newLen);
+              if (!newBuff) break;
+              queryBuffer = newBuff;
+              bufferSize = newLen;
+            }
+            snprintf(queryBuffer, newLen, "%s", tempQuery);
+            length = newLen - 1;
+            cursor = length;
+          }
+          break;
+        }
         case 'C': if (cursor < length) cursor++; break;
         case 'D': if (cursor > 0) cursor--; break;
       }
       recalcWord(queryBuffer, length, cursor, &currentWord, &envPath);
       redrawLine(queryBuffer, cursor);
+      fflush(stdout);
       break;
     case 8:
     case 127:
@@ -224,6 +276,9 @@ char* takeQuery(char* queryBuffer) {
       redrawLine(queryBuffer, cursor);
       break;
     default:
+      putchar(c);
+      fflush(stdout);
+      resetHistoryOffset();
       if (length + 1 >= bufferSize) {
         bufferSize += bufSize;
         void* newBuff = realloc(queryBuffer, bufferSize);
@@ -237,10 +292,16 @@ char* takeQuery(char* queryBuffer) {
         queryBuffer = newBuff;
       }
 
+      if (tempQuery) {
+        free(tempQuery);
+        tempQuery = NULL;
+      }
+
       memmove(queryBuffer + cursor + 1, queryBuffer + cursor, length - cursor);
       queryBuffer[cursor] = c;
       cursor++;
       length++;
+      resetHistoryOffset();
       queryBuffer[length] = '\0';
       recalcWord(queryBuffer, length, cursor, &currentWord, &envPath);
       redrawLine(queryBuffer, cursor);
@@ -255,7 +316,12 @@ loop_end:
   
   if (buffCopy)
     historyAdd(buffCopy);
-
+  
+  if (tempQuery) {
+    free(tempQuery);
+    tempQuery = NULL;
+  }
+  resetHistoryOffset();
   tcsetattr(STDIN_FILENO, TCSANOW, &old_t);
   return queryBuffer;
 }
