@@ -14,5 +14,8 @@ typedef struct {
 void InitHistory(void);
 void flushHistory(void);
 void historyAdd(char* query);
+const char* getPrevQuery(void);
+const char* getNextQuery(void);
+void resetHistoryOffset(void);
 
 #endif

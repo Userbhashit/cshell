@@ -74,3 +74,31 @@ void historyAdd(char* query) {
     flushHistory();
   }
 }
+
+static int offset = 1;
+
+const char* getPrevQuery(void) {
+  if (((int)history.count - offset) < 0)
+    return NULL;
+
+  return history.queryLog[history.count - (offset++)];
+}
+
+const char* getNextQuery(void) {
+  if (offset <= 1) {
+    return NULL;
+  }
+
+  int nextIdx = ((int)history.count - (offset--) + 2);
+
+  if (nextIdx >= (int)history.count) {
+    offset = 1;
+    return NULL;
+  }
+
+  return history.queryLog[nextIdx];
+}
+
+void resetHistoryOffset(void) {
+  offset = 1;
+}
