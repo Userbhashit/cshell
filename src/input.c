@@ -313,10 +313,11 @@ char* takeQuery(char* queryBuffer) {
 loop_end:
   queryBuffer[length] = '\0';
   
-  char* buffCopy = strdup(queryBuffer);
-  
-  if (buffCopy)
-    historyAdd(buffCopy);
+  if (length > 0 && strspn(queryBuffer, " \t") != length) {
+    char* buffCopy = strdup(queryBuffer);
+    if (buffCopy)
+      historyAdd(buffCopy);
+  }
   
   if (tempQuery) {
     free(tempQuery);
