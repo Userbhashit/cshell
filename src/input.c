@@ -164,6 +164,17 @@ static void redrawLine(const char* buf, unsigned cursor) {
   printf("\033[%dG", 9 + cursor);
 }
 
+static char* cleanupTakeQuery(char* queryBuffer, char* tempQuery, struct termios* old_t, int shouldFree) {
+  if (tempQuery) free(tempQuery);
+  resetHistoryOffset();
+  tcsetattr(STDIN_FILENO, TCSANOW, old_t);
+  if (shouldFree) {
+    free(queryBuffer);
+    return NULL;
+  }
+  return queryBuffer;
+}
+
 char* takeQuery(char* queryBuffer) {
   struct termios old_t, new_t;
   tcgetattr(STDIN_FILENO, &old_t);
@@ -189,8 +200,9 @@ char* takeQuery(char* queryBuffer) {
       putchar('\n');
       fflush(stdout);
       goto loop_end;
-    case 4: 
-      if (!length) return NULL;
+    case 4:
+      if (!length)
+        return cleanupTakeQuery(queryBuffer, tempQuery, &old_t, 1);
       continue;
     case 9:
       queryBuffer[length] = '\0';
@@ -319,13 +331,7 @@ loop_end:
       historyAdd(buffCopy);
   }
   
-  if (tempQuery) {
-    free(tempQuery);
-    tempQuery = NULL;
-  }
-  resetHistoryOffset();
-  tcsetattr(STDIN_FILENO, TCSANOW, &old_t);
-  return queryBuffer;
+  return cleanupTakeQuery(queryBuffer, tempQuery, &old_t, 0);
 }
 
 void shellLoop(void) {
@@ -347,6 +353,5 @@ void shellLoop(void) {
 
   printf("\n");
   flushHistory();
-  free(queryBuffer);
   freeExeternalCmds();
 }
