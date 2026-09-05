@@ -5,6 +5,8 @@ typedef struct {
   const char* const* command;
   const char* outputFile;
   const char* inputFile;
+  const int pipeCmdsCount;
+  bool pipe;
   bool redirectStdout;
   bool append;
 } context;
