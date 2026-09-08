@@ -5,30 +5,44 @@ ifeq ($(UNAME_S),Darwin)
 endif
 
 CC = gcc
-CFLAGS = -Wall -Wextra -Werror -pedantic -std=c23 -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -Iinclude -D_DEFAULT_SOURCE $(EXTRA_CFLAGS)
+TARGET = cshell
 
 SRC_DIR = src
 INC_DIR = include
-OBJ_DIR = obj
-
-TARGET = cshell
-
 SRCS = $(wildcard $(SRC_DIR)/*.c)
-HDRS = $(wildcard $(INC_DIR)/*.h)  # <-- Added: Automatically tracks all header files
+HDRS = $(wildcard $(INC_DIR)/*.h)
+
+COMMON_FLAGS = -Wall -Wextra -Werror -pedantic -std=c23 -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -Iinclude -D_DEFAULT_SOURCE $(EXTRA_CFLAGS)
+
+OBJ_DIR = obj/release
 OBJS = $(patsubst $(SRC_DIR)/%.c, $(OBJ_DIR)/%.o, $(SRCS))
 
+DBG_OBJ_DIR = obj/debug
+DBG_OBJS = $(patsubst $(SRC_DIR)/%.c, $(DBG_OBJ_DIR)/%.o, $(SRCS))
+DBG_TARGET = $(TARGET)-debug
+
+all: CFLAGS = -O3 $(COMMON_FLAGS)
 all: $(TARGET)
 
+debug: CFLAGS = -g -O0 $(COMMON_FLAGS)
+debug: $(DBG_TARGET)
+
 $(TARGET): $(OBJS)
+	$(CC) $(CFLAGS) $^ -o $@
+
+$(DBG_TARGET): $(DBG_OBJS)
 	$(CC) $(CFLAGS) $^ -o $@
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HDRS) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJ_DIR):
-	mkdir -p $(OBJ_DIR)
+$(DBG_OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HDRS) | $(DBG_OBJ_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OBJ_DIR) $(DBG_OBJ_DIR):
+	mkdir -p $@
 
 clean:
-	rm -rf $(OBJ_DIR) $(TARGET)
+	rm -rf obj $(TARGET) $(DBG_TARGET)
 
-.PHONY: all clean
+.PHONY: all debug clean
