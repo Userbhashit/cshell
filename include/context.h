@@ -1,12 +1,12 @@
 #ifndef CONTEXT
 #define CONTEXT
 
+#include <stddef.h>
 typedef struct {
   const char* const* command;
   const char* outputFile;
   const char* inputFile;
-  const int pipeCmdsCount;
-  bool pipe;
+  size_t pipeCmdsCount;
   bool redirectStdout;
   bool append;
 } context;
@@ -19,7 +19,7 @@ typedef struct {
 
 extern const context* const commandContext;
 
-void setCommandContext(char**, redirectInfo*);
+void setCommandContext(char**, redirectInfo*, size_t);
 void resetCommandContext(void);
 int setIo(void);
 

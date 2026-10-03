@@ -2,14 +2,15 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <sys/stat.h>
 
 #include "context.h"
 
 struct IoFd {
-  int in;   // stdin
-  int out; // stdout
-  int err;// stderr
+  int in;   // stdin 
+  int out; // stdout 
+  int err;// stderr  
 };
 
 static struct IoFd stdIoFd;
@@ -21,10 +22,10 @@ static int setOutput(void);
 static int setStdIoFd(void);
 static void resetStdIoFd(void);
 
-static context mutableContext = {NULL, NULL, NULL, false, false};
+static context mutableContext = {NULL, NULL, NULL, 0, false, false};
 const context* const commandContext = &mutableContext;
 
-void setCommandContext(char** command, redirectInfo* info) {
+void setCommandContext(char** command, redirectInfo* info, size_t pipeCmdCount) {
   if (!setStdIoFd()) return;
   mutableContext.command = (const char* const*)command;
 
@@ -39,6 +40,10 @@ void setCommandContext(char** command, redirectInfo* info) {
   }
 
   mutableContext.inputFile = (info->inputFile) ? info->inputFile : NULL;
+
+  if (pipeCmdCount) {
+   	mutableContext.pipeCmdsCount = pipeCmdCount;
+  }
 }
 
 void resetCommandContext(void) {
@@ -46,17 +51,20 @@ void resetCommandContext(void) {
   freeCmd((void*)mutableContext.command);
   free((void*) mutableContext.outputFile);
   free((void*) mutableContext.inputFile);
-  mutableContext = (context){NULL, NULL, NULL, false, false};
+  mutableContext = (context){NULL, NULL, NULL, 0, false, false};
 }
 
 int setIo(void) {
-  return setInput() && setOutput(); 
+	if (commandContext->pipeCmdsCount)
+		return setOutput();
+	else
+  	return setInput() && setOutput();
 }
 
 static int setOutput(void) {
   if (commandContext->redirectStdout) {
     // Create the file if not exist and append or truncate as needed and give read and write permission
-    int flag = (O_WRONLY | ((commandContext->append) ? O_APPEND : O_TRUNC) | O_CREAT); 
+    int flag = (O_WRONLY | ((commandContext->append) ? O_APPEND : O_TRUNC) | O_CREAT);
     mode_t mode = S_IRUSR | S_IWUSR;
     int fd = open(commandContext->outputFile, flag, mode);
 
@@ -93,7 +101,7 @@ static int setInput(void) {
       perror("redirect");
       return 0;
     }
-  } 
+  }
 
   return 1;
 }
@@ -107,18 +115,18 @@ static int setStdIoFd(void) {
     perror("cshell");
     return 0;
   }
-  
+
   return 1;
 }
 
 static void resetStdIoFd(void) {
-  // Since values will be -1 only if there was a error in setStdIoFd 
-  // we dont need to change anything or raise anyerror 
+  // Since values will be -1 only if there was a error in setStdIoFd
+  // we dont need to change anything or raise anyerror
   if (stdIoFd.in >= 0 && stdIoFd.out >= 0 && stdIoFd.err >= 0) {
     if (dup2(stdIoFd.in, STDIN_FILENO) < 0 || dup2(stdIoFd.out, STDOUT_FILENO) < 0 || dup2(stdIoFd.err, STDERR_FILENO) < 0) {
       perror("Unable to reset standard input/output.\nPlease restart the shell.\nerror: ");
       exit(EXIT_FAILURE);
-    }  
+    }
   }
 }
 

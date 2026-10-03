@@ -2,14 +2,18 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h> 
+#include <sys/wait.h>
 
 #include "context.h"
 #include "builtins.h"
 #include "parseAndExecute.h"
 
+#define PIPEREADING 0
+#define PIPEWRITING 1
+
 // Helper function
 static void executeInChild(void(builtinsCmdFp)(void));
+static void executeInPipe(void);
 
 int lastCommandExitCode;
 
@@ -17,7 +21,7 @@ static char* expandHomePath(char* token) {
   char* newToken;
   if (token && (token[0] == '~')) {
     char* homePath = getenv("HOME");
-    if (!homePath) 
+    if (!homePath)
       homePath = "";
 
     int len = strlen(homePath) + strlen(token); // we will skip '~' so we will have extra one for '\0'
@@ -27,7 +31,7 @@ static char* expandHomePath(char* token) {
       perror("cshell");
       return NULL;
     }
-    
+
     snprintf(newToken, len, "%s%s", homePath, token+1);
   } else {
     newToken = strdup(token);
@@ -40,15 +44,40 @@ static char* expandHomePath(char* token) {
   return newToken;
 }
 
+static int addToken(char*** tokens, size_t* capacity, size_t* count, char* token) {
+	if (!token) {
+		(*tokens)[(*count)++] = token;
+	} else {
+		char* expandedToken = expandHomePath(token);
+		if (!expandedToken) {
+			return 1;
+		}
+
+		(*tokens)[(*count)++] = expandedToken;
+	}
+
+	if (*count >= *capacity) {
+		*capacity += TOKEN_BUF_SIZE;
+		*tokens = realloc(*tokens, (*capacity) * sizeof (char*));
+
+		if (!(*tokens)) {
+			fprintf(stderr, "Unable to allocate memory.\n");
+			exit(EXIT_FAILURE);
+		}
+	}
+	return 0;
+}
+
 void parseIntoCommandContet(char* query) {
   size_t pos = 0, bufSize = TOKEN_BUF_SIZE;
+  size_t pipedCmdCount = 0;
   char** tokens =  malloc(bufSize * sizeof(char*));
   if (!tokens) {
     fprintf(stderr, "Unable to allocate memory.\n");
     exit(EXIT_FAILURE);
   }
   char* token = strtok(query, DELIMITERS);
-  
+
   redirectInfo redirect = {NULL, NULL, false};
 
   while (token) {
@@ -79,31 +108,31 @@ void parseIntoCommandContet(char* query) {
         goto error_cleanup;
         return;
       }
+    } else if (!strcmp("|", token)){
+    	// check if pipe process is compelete
+    	char* nextCommand = strtok(NULL, DELIMITERS);
+
+     	if (!nextCommand) {
+     		fprintf(stderr, "Error: incomplete pipe command.\n");
+       	goto error_cleanup;
+      }
+
+      addToken(&tokens, &bufSize, &pos, NULL); // Add NULL as a seprator for multiple commands
+      ++pipedCmdCount;
+      if (addToken(&tokens, &bufSize, &pos, nextCommand)) {
+      	goto error_cleanup;
+      }
     } else {
-      char* expandedToken = expandHomePath(token);
-      if (!expandedToken) {
-        goto error_cleanup;
-        return;
-      }
-
-      tokens[pos++] = expandedToken;
-
-      if (pos >= bufSize) {
-        bufSize += TOKEN_BUF_SIZE;
-        tokens = realloc(tokens, bufSize * sizeof (char*));
-
-        if (!tokens) {
-          fprintf(stderr, "Unable to allocate memory.\n");
-          exit(EXIT_FAILURE);
-        } 
-      }
+	   	if (addToken(&tokens, &bufSize, &pos, token)) {
+		    goto error_cleanup;
+	    }
     }
 
     token = strtok(NULL, DELIMITERS);
   }
 
   tokens[pos] = NULL;
-  setCommandContext(tokens, &redirect); 
+  setCommandContext(tokens, &redirect, pipedCmdCount);
   return;
 
 error_cleanup:
@@ -114,13 +143,19 @@ error_cleanup:
 }
 
 void execute(void) {
-  if (!commandContext->command || !commandContext->command[0] || !setIo()) {
+  if (!commandContext->command || !commandContext->command[0]) {
     return;
   }
-  
-  bool runInParent;
-  void (*builtinCmdFp)(void) = getBuiltinCMDFunction(commandContext->command[0], &runInParent);
-  (builtinCmdFp && runInParent) ? builtinCmdFp() : executeInChild(builtinCmdFp);
+
+  if (commandContext->pipeCmdsCount)
+  	executeInPipe();
+  else {
+  	if (!setIo())
+   		return;
+	  bool runInParent;
+	  void (*builtinCmdFp)(void) = getBuiltinCMDFunction(commandContext->command[0], &runInParent);
+	  (builtinCmdFp && runInParent) ? builtinCmdFp() : executeInChild(builtinCmdFp);
+  }
 }
 
 static void executeInChild(void(builtinsCmdFp)(void)) {
@@ -134,18 +169,71 @@ static void executeInChild(void(builtinsCmdFp)(void)) {
 
   // child process
   if (pid == 0) {
-    
+
     if (builtinsCmdFp) {
       builtinsCmdFp();
       exit(EXIT_SUCCESS);
     } else if (execvp(commandContext->command[0], (char**)commandContext->command) == -1) {
       perror("cshell");
       exit(EXIT_FAILURE);
-    } 
+    }
   } else {
     // Parent process
     wait(&status);
 
     lastCommandExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  }
+}
+
+static void executeInPipe(void) {
+  int pipeFd[2];
+  int prevReadFd = STDIN_FILENO;
+
+  char** cmd = (char**)commandContext->command;
+  for (size_t cmdCount = 0; cmdCount <= commandContext->pipeCmdsCount; cmdCount++) { 
+    if (pipe(pipeFd)) {
+      perror("pipe");
+      break;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+      perror("fork");
+      break;
+    }
+
+    // child
+    if (!pid) {
+      if (cmdCount) {
+        dup2(prevReadFd, STDIN_FILENO); 
+        close(prevReadFd);
+      }
+
+
+      if (cmdCount < commandContext->pipeCmdsCount) {
+        dup2(pipeFd[PIPEWRITING], STDOUT_FILENO);
+      } else {
+        setIo();
+      }
+
+      close(pipeFd[PIPEWRITING]);
+      execvp(cmd[0], cmd);
+      fprintf(stderr, "%s: ", cmd[0]);
+      perror("");
+      exit(EXIT_FAILURE);
+    }
+
+    close(pipeFd[PIPEWRITING]);
+    prevReadFd = dup(pipeFd[PIPEREADING]);
+    close(pipeFd[PIPEREADING]);
+
+    while (*cmd) {
+      cmd++;
+    }
+    cmd++;
+  }
+
+  for (size_t i = 0; i <= commandContext->pipeCmdsCount; i++) {
+  	wait(NULL);
   }
 }
