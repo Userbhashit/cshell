@@ -63,16 +63,15 @@ void cmdFalse(void) {
 }
 
 void cmdCd(void) {
-  int ExitCode = EXIT_SUCCESS;
   if (!commandContext->command[1]) {
-    fprintf(stderr, "chsell: Usage cd <path-to-directory>\n");
-    ExitCode = EXIT_FAILURE;
+    fprintf(stderr, "cshell: Usage cd <path-to-directory>\n");
+    lastCommandExitCode = EXIT_FAILURE;
   } else if (chdir(commandContext->command[1]) < 0) {
-    perror("cshell");
-    ExitCode = EXIT_FAILURE;
-  } 
-
-  lastCommandExitCode = ExitCode;
+    perror("cshell: cd");
+    lastCommandExitCode = EXIT_FAILURE;
+  } else {
+    lastCommandExitCode = EXIT_SUCCESS;
+  }
 }
 
 void cmdPwd(void) {
