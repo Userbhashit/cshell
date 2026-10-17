@@ -26,20 +26,27 @@ static context mutableContext = {NULL, NULL, NULL, 0, false, false};
 const context* const commandContext = &mutableContext;
 
 void setCommandContext(char** command, redirectInfo* info, size_t pipeCmdCount) {
+  if (!command) {
+    fprintf(stderr, "Invalid command array.\n");
+    return;
+  }
+
   if (!setStdIoFd()) return;
   mutableContext.command = (const char* const*)command;
 
-  if (info->outputFile) {
-    mutableContext.redirectStdout = true;
-    mutableContext.outputFile = info->outputFile;
-    mutableContext.append = info->outputAppend;
-  } else {
-    mutableContext.redirectStdout = false;
-    mutableContext.outputFile = NULL;
-    mutableContext.append = false;
-  }
+  if (info) {
+    if (info->outputFile) {
+      mutableContext.redirectStdout = true;
+      mutableContext.outputFile = info->outputFile;
+      mutableContext.append = info->outputAppend;
+    } else {
+      mutableContext.redirectStdout = false;
+      mutableContext.outputFile = NULL;
+      mutableContext.append = false;
+    }
 
-  mutableContext.inputFile = (info->inputFile) ? info->inputFile : NULL;
+    mutableContext.inputFile = (info->inputFile) ? info->inputFile : NULL;
+  }
 
   if (pipeCmdCount) {
    	mutableContext.pipeCmdsCount = pipeCmdCount;
