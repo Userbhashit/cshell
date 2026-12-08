@@ -2,3 +2,7 @@
 obj
 cshell
 compile_commands.json
+.cache/
+cmd
+cshell-debug
+res.txt
