@@ -36,6 +36,7 @@ void cmdEcho(void) {
   if (commandContext->command[1] && (commandContext->command[1][0] == '$')) {
     if (commandContext->command[1][1] == '?') {
       printf("%d\n", lastCommandExitCode);
+      lastCommandExitCode = EXIT_SUCCESS;
       return;
     }
     
@@ -51,7 +52,7 @@ void cmdEcho(void) {
   }
 
   printf("\n");
-  lastCommandExitCode = 0;
+  lastCommandExitCode = EXIT_SUCCESS;
 }
 
 void cmdTrue(void) {
