@@ -186,46 +186,72 @@ static void executeInChild(void(builtinsCmdFp)(void)) {
 }
 
 static void executeInPipe(void) {
-  int pipeFd[2];
-  int prevReadFd = STDIN_FILENO;
+
+  pid_t* pids = malloc(sizeof(pid_t) * commandContext->pipeCmdsCount);
+
+  int pipeFd[2] = {-1, -1};
+  int prevReadFd = -1;
 
   char** cmd = (char**)commandContext->command;
   for (size_t cmdCount = 0; cmdCount <= commandContext->pipeCmdsCount; cmdCount++) { 
-    if (pipe(pipeFd)) {
-      perror("pipe");
-      break;
+    if (cmdCount < commandContext->pipeCmdsCount) {
+      if (pipe(pipeFd)) {
+        perror("pipe");
+        break;
+      }
     }
 
     pid_t pid = fork();
     if (pid < 0) {
       perror("fork");
+      close(pipeFd[PIPEREADING]);
+      close(pipeFd[PIPEWRITING]);
       break;
     }
 
     // child
     if (!pid) {
-      if (cmdCount) {
+      if (cmdCount > 0) {
         dup2(prevReadFd, STDIN_FILENO); 
         close(prevReadFd);
       }
 
 
       if (cmdCount < commandContext->pipeCmdsCount) {
+        close(pipeFd[PIPEREADING]);
         dup2(pipeFd[PIPEWRITING], STDOUT_FILENO);
+        close(pipeFd[PIPEWRITING]);
       } else {
         setIo();
       }
 
-      close(pipeFd[PIPEWRITING]);
+      void (*builtinCmdFp) (void) = getBuiltinCMDFunction(cmd[0], NULL);
+
+      if (builtinCmdFp) {
+        setCommandContext(cmd, NULL, 0);
+        builtinCmdFp();
+        
+        // Only commands that are suppose to run in parent will need this as child 
+        // commands exit on their own setting exit code
+        (!lastCommandExitCode) ? _exit(EXIT_SUCCESS) : _exit(EXIT_FAILURE);
+      }
+
       execvp(cmd[0], cmd);
       fprintf(stderr, "%s: ", cmd[0]);
       perror("");
-      exit(EXIT_FAILURE);
+      _exit(EXIT_FAILURE);
     }
 
-    close(pipeFd[PIPEWRITING]);
-    prevReadFd = dup(pipeFd[PIPEREADING]);
-    close(pipeFd[PIPEREADING]);
+    pids[cmdCount] = pid;
+
+    if(cmdCount) {
+      close(prevReadFd);
+    } 
+
+    if (cmdCount < commandContext->pipeCmdsCount) {
+      close(pipeFd[PIPEWRITING]);
+      prevReadFd = pipeFd[PIPEREADING];
+    }
 
     while (*cmd) {
       cmd++;
@@ -233,7 +259,11 @@ static void executeInPipe(void) {
     cmd++;
   }
 
+  int status = -1;
   for (size_t i = 0; i <= commandContext->pipeCmdsCount; i++) {
-  	wait(NULL);
+    waitpid(pids[i], &status, 0);
   }
+  lastCommandExitCode = WIFEXITED(status);
+
+  free(pids);
 }
